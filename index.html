@@ -1,0 +1,337 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>Продажи и отмены | Линия сгиба</title>
+<style>
+  :root{--paper:#f4f3ed;--card:#fffefa;--ink:#182e2a;--muted:#526760;--line:#dce4dd;--green:#276859;--wash:#edf4ef;--rust:#9a4e38}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.5 system-ui,-apple-system,sans-serif}
+  main{max-width:1280px;margin:auto;padding:clamp(18px,4vw,54px)}
+  .masthead{display:flex;align-items:end;justify-content:space-between;gap:24px;padding:6px 0 24px;border-bottom:1px solid #a9bcb2}
+  .brand{color:var(--green);font-size:.83rem;font-weight:750;letter-spacing:.06em;text-transform:uppercase;margin:0}
+  h1{font-size:clamp(2.1rem,5.4vw,4.4rem);font-weight:740;letter-spacing:-.065em;line-height:1.03;margin:7px 0 12px}
+  .context{color:var(--muted);margin:0}
+  label{display:block;font-weight:650;margin-bottom:6px}
+  select{width:198px;min-height:44px;border:1px solid #8da69a;border-radius:8px;padding:6px 12px;background:var(--card);color:var(--ink);font:inherit;font-weight:650}
+  select:focus-visible,.scroller:focus-visible{outline:3px solid var(--green);outline-offset:3px}
+  .metrics{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px;margin:22px 0}
+  .metric,.card{background:var(--card);border:1px solid var(--line);border-radius:12px}
+  .metric{margin:0;min-width:0;padding:13px 14px}
+  .metric dt{font-size:.85rem;color:var(--muted)}
+  .metric dd{font-size:clamp(1.12rem,2.45vw,1.8rem);font-weight:730;line-height:1.2;letter-spacing:-.045em;margin:7px 0 0;font-variant-numeric:tabular-nums}
+  .metric small{display:block;font-size:.76rem;font-weight:600;letter-spacing:normal;margin-top:4px;color:var(--muted)}
+  .metric small:empty{display:none}
+  .charts{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);gap:14px;margin-bottom:18px}
+  .card{padding:18px 20px;min-width:0}
+  h2{font-size:1.17rem;font-weight:720;line-height:1.2;margin:0 0 18px;letter-spacing:-.025em}
+  .barrows{display:grid;gap:16px}
+  .barrow{display:grid;grid-template-columns:85px minmax(0,1fr) 53px;gap:9px;align-items:center;font-size:.88rem}
+  .bartrack{height:13px;background:var(--wash);border-radius:3px;overflow:hidden}
+  .barfill{height:100%;background:var(--green)}
+  .barvalue{text-align:right;font-weight:710;font-variant-numeric:tabular-nums}
+  .scale{display:flex;justify-content:space-between;margin:10px 62px 0 94px;color:var(--muted);font-size:.73rem}
+  canvas{display:block;width:100%;height:190px}
+  .empty{color:var(--muted);padding:10px 0;margin:0}
+  .tablecard{padding:0;overflow:hidden}
+  .tablehead{display:flex;align-items:baseline;justify-content:space-between;gap:12px;padding:16px 20px}
+  .tablehead h2{margin:0}
+  .tablehead p{margin:0;color:var(--muted);font-size:.86rem}
+  .scroller{overflow:auto}
+  table{border-collapse:collapse;width:100%;min-width:780px;font-variant-numeric:tabular-nums}
+  th,td{text-align:left;padding:8px 12px;border-top:1px solid #e7ede8;white-space:nowrap}
+  th{font-size:.78rem;font-weight:740;background:var(--wash);color:#36534a}
+  td:first-child,th:first-child{padding-left:20px}
+  td:last-child,th:last-child{padding-right:20px}
+  tbody tr:nth-child(even){background:#f8faf6}
+  .num{text-align:right}
+  .cancelled{color:var(--rust);font-weight:620}
+  [hidden]{display:none!important}
+  @media(max-width:880px){.metrics{grid-template-columns:repeat(3,minmax(0,1fr))}}
+  @media(max-width:680px){.charts{grid-template-columns:minmax(0,1fr)}}
+  @media(max-width:470px){
+    .masthead{align-items:start;flex-direction:column;gap:16px}
+    .metrics{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+    .card{padding:15px}
+    .tablecard{padding:0}
+  }
+</style>
+</head>
+<body>
+<main>
+  <header class="masthead">
+    <div>
+      <p class="brand">Мастерская «Линия сгиба»</p>
+      <h1>Продажи и отмены</h1>
+      <p class="context" id="context" aria-live="polite"></p>
+    </div>
+    <div><label for="channel">Канал продаж</label><select id="channel"></select></div>
+  </header>
+  <section class="metrics" aria-label="Показатели">
+    <dl class="metric"><dt>Все заказы</dt><dd id="total">0</dd></dl>
+    <dl class="metric"><dt>Оплаченные заказы</dt><dd id="paid">0</dd></dl>
+    <dl class="metric"><dt>Выручка</dt><dd id="revenue">0 ₽</dd></dl>
+    <dl class="metric"><dt>Средний чек</dt><dd><span id="average">0 ₽</span><small id="average-note"></small></dd></dl>
+    <dl class="metric"><dt>Доля отмен</dt><dd><span id="cancel-share">0%</span><small id="cancel-note"></small></dd></dl>
+  </section>
+  <section class="charts" aria-label="Графики">
+    <article class="card">
+      <h2>Доля отмен по каналам, %</h2>
+      <div id="channel-chart"></div>
+    </article>
+    <article class="card">
+      <h2>Выручка по неделям, ₽</h2>
+      <canvas id="week-chart" role="img"></canvas>
+      <p class="empty" id="week-empty" hidden>Нет заказов</p>
+    </article>
+  </section>
+  <section class="card tablecard">
+    <header class="tablehead"><h2>Заказы</h2><p id="row-count"></p></header>
+    <div class="scroller" id="orders-scroll" tabindex="0" aria-label="Таблица заказов">
+      <table>
+        <thead><tr><th scope="col">ID</th><th scope="col">Дата</th><th scope="col">Канал</th><th scope="col">Товар</th><th scope="col" class="num">Кол-во, шт.</th><th scope="col" class="num">Цена за шт., ₽</th><th scope="col">Статус</th><th scope="col" class="num">Выручка, ₽</th></tr></thead>
+        <tbody id="orders"></tbody>
+      </table>
+    </div>
+  </section>
+</main>
+
+<script type="application/json" id="orders-data">
+{
+  "startDate": "2026-09-07",
+  "endDate": "2026-10-18",
+  "rows": [
+    ["B-101", "2026-09-07", "Сайт", "Блокнот", 1, 640.0, "Оплачен"],
+    ["B-102", "2026-09-08", "Ярмарка", "Планер", 3, 1250.0, "Оплачен"],
+    ["B-103", "2026-09-09", "Партнёры", "Набор открыток", 2, 390.0, "Оплачен"],
+    ["B-104", "2026-09-10", "Сайт", "Планер", 2, 1250.0, "Оплачен"],
+    ["B-105", "2026-09-11", "Ярмарка", "Набор открыток", 1, 390.0, "Оплачен"],
+    ["B-106", "2026-09-12", "Партнёры", "Блокнот", 3, 640.0, "Отменён"],
+    ["B-107", "2026-09-14", "Сайт", "Набор открыток", 3, 390.0, "Оплачен"],
+    ["B-108", "2026-09-15", "Ярмарка", "Блокнот", 2, 640.0, "Оплачен"],
+    ["B-109", "2026-09-16", "Партнёры", "Планер", 1, 1250.0, "Оплачен"],
+    ["B-110", "2026-09-17", "Сайт", "Блокнот", 1, 640.0, "Оплачен"],
+    ["B-111", "2026-09-18", "Ярмарка", "Планер", 3, 1250.0, "Отменён"],
+    ["B-112", "2026-09-19", "Партнёры", "Набор открыток", 2, 390.0, "Оплачен"],
+    ["B-113", "2026-09-21", "Сайт", "Планер", 2, 1250.0, "Оплачен"],
+    ["B-114", "2026-09-22", "Ярмарка", "Набор открыток", 1, 390.0, "Оплачен"],
+    ["B-115", "2026-09-23", "Партнёры", "Блокнот", 3, 640.0, "Отменён"],
+    ["B-116", "2026-09-24", "Сайт", "Набор открыток", 3, 390.0, "Оплачен"],
+    ["B-117", "2026-09-25", "Ярмарка", "Блокнот", 2, 640.0, "Оплачен"],
+    ["B-118", "2026-09-26", "Партнёры", "Планер", 1, 1250.0, "Оплачен"],
+    ["B-119", "2026-09-28", "Сайт", "Блокнот", 1, 640.0, "Оплачен"],
+    ["B-120", "2026-09-29", "Ярмарка", "Планер", 3, 1250.0, "Оплачен"],
+    ["B-121", "2026-09-30", "Партнёры", "Набор открыток", 2, 390.0, "Оплачен"],
+    ["B-122", "2026-10-01", "Сайт", "Планер", 2, 1250.0, "Оплачен"],
+    ["B-123", "2026-10-02", "Ярмарка", "Набор открыток", 1, 390.0, "Оплачен"],
+    ["B-124", "2026-10-03", "Партнёры", "Блокнот", 3, 640.0, "Отменён"],
+    ["B-125", "2026-10-05", "Сайт", "Набор открыток", 3, 390.0, "Оплачен"],
+    ["B-126", "2026-10-06", "Ярмарка", "Блокнот", 2, 640.0, "Оплачен"],
+    ["B-127", "2026-10-07", "Партнёры", "Планер", 1, 1250.0, "Оплачен"],
+    ["B-128", "2026-10-08", "Сайт", "Блокнот", 1, 640.0, "Оплачен"],
+    ["B-129", "2026-10-09", "Ярмарка", "Планер", 3, 1250.0, "Отменён"],
+    ["B-130", "2026-10-10", "Партнёры", "Набор открыток", 2, 390.0, "Оплачен"],
+    ["B-131", "2026-10-12", "Сайт", "Планер", 2, 1250.0, "Оплачен"],
+    ["B-132", "2026-10-13", "Ярмарка", "Набор открыток", 1, 390.0, "Оплачен"],
+    ["B-133", "2026-10-14", "Партнёры", "Блокнот", 3, 640.0, "Отменён"],
+    ["B-134", "2026-10-15", "Сайт", "Набор открыток", 3, 390.0, "Отменён"],
+    ["B-135", "2026-10-16", "Ярмарка", "Блокнот", 2, 640.0, "Оплачен"],
+    ["B-136", "2026-10-17", "Партнёры", "Планер", 1, 1250.0, "Оплачен"]
+  ]
+}
+</script>
+<script>
+  'use strict';
+  const dataset = JSON.parse(document.getElementById('orders-data').textContent);
+  const { startDate, endDate, rows } = dataset;
+  const channels = ['Сайт', 'Ярмарка', 'Партнёры'];
+  const day = 86400000;
+  const parseDate = iso => new Date(iso + 'T00:00:00Z');
+  const isoDate = date => date.toISOString().slice(0, 10);
+  const monday = iso => {
+    const date = parseDate(iso);
+    return isoDate(new Date(date.getTime() - ((date.getUTCDay() + 6) % 7) * day));
+  };
+  const shortDate = iso => iso.slice(8, 10) + '.' + iso.slice(5, 7);
+  const fullDate = iso => shortDate(iso) + '.' + iso.slice(0, 4);
+  const whole = new Intl.NumberFormat('ru-RU');
+  const rubles = new Intl.NumberFormat('ru-RU', {style:'currency',currency:'RUB',maximumFractionDigits:2,minimumFractionDigits:0});
+  const priceFormat = new Intl.NumberFormat('ru-RU',{maximumFractionDigits:2,minimumFractionDigits:0});
+  const percent = new Intl.NumberFormat('ru-RU', {style:'percent',minimumFractionDigits:1,maximumFractionDigits:1});
+  const money = cents => rubles.format(cents / 100);
+  const weeks = [];
+  for (let t = parseDate(monday(startDate)).getTime(); t <= parseDate(endDate).getTime(); t += 7 * day) {
+    weeks.push(isoDate(new Date(t)));
+  }
+
+  const orders = rows
+    .map(([id,date,channel,product,quantity,price,status]) => {
+      const unitCents = Math.round(price * 100);
+      const revenue = status === 'Оплачен' ? quantity * unitCents : 0;
+      return {id,date,channel,product,quantity,unitCents,status,revenue,week:monday(date)};
+    })
+    .filter(order => order.date >= startDate && order.date <= endDate)
+    .sort((a,b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id));
+
+  function summarize(list) {
+    const paid = list.filter(order => order.status === 'Оплачен').length;
+    const cancelled = list.filter(order => order.status === 'Отменён').length;
+    const revenue = list.reduce((sum, order) => sum + order.revenue, 0);
+    return {
+      total:list.length, paid, cancelled, revenue,
+      average:paid ? revenue / paid : 0,
+      share:list.length ? cancelled / list.length : 0
+    };
+  }
+
+  const byId = id => document.getElementById(id);
+  const select = byId('channel');
+  for (const channel of ['', ...channels]) {
+    const option = document.createElement('option');
+    option.value = channel;
+    option.textContent = channel || 'Все каналы';
+    select.append(option);
+  }
+  const canvas = byId('week-chart');
+  let visibleWeeks = [];
+  const make = (tag, className, text) => {
+    const element = document.createElement(tag);
+    if (className) element.className = className;
+    if (text !== undefined) element.textContent = text;
+    return element;
+  };
+
+  function renderChannels(list, selection) {
+    const target = byId('channel-chart');
+    target.replaceChildren();
+    if (!list.length) {
+      target.append(make('p','empty','Нет заказов'));
+      return;
+    }
+    const items = (selection ? [selection] : channels)
+      .map(name => ({name,...summarize(list.filter(order => order.channel === name))}))
+      .sort((a,b) => b.share - a.share);
+    const bars = make('div','barrows');
+    for (const {name,share,cancelled,total} of items) {
+      const row = make('div','barrow');
+      const track = make('div','bartrack');
+      track.setAttribute('aria-hidden','true');
+      const fill = make('div','barfill');
+      fill.style.width = (share * 100) + '%';
+      track.append(fill);
+      const value = make('span','barvalue',total ? percent.format(share) : '0%');
+      if (total) row.title = cancelled + ' из ' + total + ' заказов отменены';
+      else row.title = 'Нет заказов';
+      row.append(make('span','',name),track,value);
+      bars.append(row);
+    }
+    const scale = make('div','scale');
+    scale.setAttribute('aria-hidden','true');
+    scale.append(make('span','','0%'),make('span','','50%'),make('span','','100%'));
+    target.append(bars,scale);
+  }
+
+  function drawWeeks() {
+    if (canvas.hidden || !visibleWeeks.length) return;
+    const width = canvas.clientWidth;
+    const height = canvas.clientHeight;
+    if (!width || !height) return;
+    const dpr = window.devicePixelRatio || 1;
+    canvas.width = Math.round(width * dpr);
+    canvas.height = Math.round(height * dpr);
+    const ctx = canvas.getContext('2d');
+    ctx.setTransform(dpr,0,0,dpr,0,0);
+    ctx.font = '11px system-ui, sans-serif';
+    const highest = Math.max(0, ...visibleWeeks.map(point => point.revenue / 100));
+    const rough = highest ? highest / 4 : 1;
+    const power = 10 ** Math.floor(Math.log10(rough));
+    const step = ([1,2,2.5,5,10].find(n => n * power >= rough) || 10) * power;
+    const max = step * 4;
+    const left = Math.ceil(ctx.measureText(priceFormat.format(max)).width) + 11;
+    const right = 19;
+    const top = 24;
+    const bottom = height - 29;
+    const x = index => left + index * (width - left - right) / Math.max(1, visibleWeeks.length - 1);
+    const y = cents => bottom - (cents / 100) * (bottom - top) / max;
+    ctx.textBaseline = 'middle';
+    for (let i=0;i<=4;i++) {
+      const tick = y(step * i * 100);
+      ctx.strokeStyle = '#dce4dd';
+      ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(left,tick);ctx.lineTo(width-right,tick);ctx.stroke();
+      ctx.fillStyle = '#526760';
+      ctx.textAlign = 'right';
+      ctx.fillText(priceFormat.format(step * i),left-7,tick);
+    }
+    ctx.strokeStyle = '#276859';
+    ctx.lineWidth = 2.4;
+    ctx.lineJoin = 'round';
+    ctx.beginPath();
+    visibleWeeks.forEach(({revenue},i) => i ? ctx.lineTo(x(i), y(revenue)) : ctx.moveTo(x(i), y(revenue)));
+    ctx.stroke();
+    visibleWeeks.forEach(({week,revenue},i) => {
+      const px=x(i), py=y(revenue);
+      ctx.beginPath(); ctx.arc(px,py,3.6,0,2*Math.PI); ctx.fillStyle='#276859';ctx.fill();
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#526760';
+      if (visibleWeeks.length <= 8 || i % Math.ceil(visibleWeeks.length / 8) === 0) ctx.fillText(shortDate(week),px,bottom+15);
+      if (width > 440 && visibleWeeks.length <= 8) {
+        ctx.font='600 11px system-ui, sans-serif';ctx.fillStyle='#182e2a';
+        const label = priceFormat.format(revenue / 100);
+        const half = ctx.measureText(label).width / 2;
+        ctx.fillText(label,Math.min(width-half,Math.max(half,px)),py-11);
+        ctx.font='11px system-ui, sans-serif';
+      }
+    });
+  }
+
+  function renderOrders(list) {
+    const target = byId('orders');
+    target.replaceChildren();
+    byId('orders-scroll').hidden = !list.length;
+    byId('row-count').textContent = list.length ? 'Записей: ' + whole.format(list.length) : 'Нет заказов';
+    const fragment = document.createDocumentFragment();
+    for (const order of list) {
+      const tr = make('tr');
+      const values = [order.id,fullDate(order.date),order.channel,order.product,whole.format(order.quantity),
+        priceFormat.format(order.unitCents / 100),order.status,priceFormat.format(order.revenue / 100)];
+      values.forEach((text,i) => {
+        const className = i === 4 || i === 5 || i === 7 ? 'num' : i === 6 && order.status === 'Отменён' ? 'cancelled' : '';
+        tr.append(make('td',className,text));
+      });
+      fragment.append(tr);
+    }
+    target.append(fragment);
+  }
+
+  function update() {
+    const selection = select.value;
+    const filtered = selection ? orders.filter(order => order.channel === selection) : orders;
+    const summary = summarize(filtered);
+    byId('context').textContent = (selection || 'Все каналы') + ' · ' + shortDate(startDate) + '–' + fullDate(endDate) + ' · Учебные данные';
+    byId('total').textContent = whole.format(summary.total);
+    byId('paid').textContent = whole.format(summary.paid);
+    byId('revenue').textContent = money(summary.revenue);
+    byId('average').textContent = money(summary.average);
+    byId('cancel-share').textContent = summary.total ? percent.format(summary.share) : '0%';
+    byId('average-note').textContent = summary.paid ? '' : 'Нет заказов';
+    byId('cancel-note').textContent = summary.total ? '' : 'Нет заказов';
+    renderChannels(filtered,selection);
+    const totals = new Map(weeks.map(week => [week,0]));
+    for (const order of filtered) totals.set(order.week,totals.get(order.week) + order.revenue);
+    visibleWeeks = [...totals].map(([week,revenue]) => ({week,revenue}));
+    canvas.hidden = !summary.total;
+    byId('week-empty').hidden = Boolean(summary.total);
+    canvas.setAttribute('aria-label','Выручка по неделям. ' + visibleWeeks.map(({week,revenue}) => fullDate(week) + ': ' + money(revenue)).join('. '));
+    drawWeeks();
+    renderOrders(filtered);
+  }
+
+  select.addEventListener('change',update);
+  new ResizeObserver(drawWeeks).observe(canvas);
+  update();
+</script>
+</body>
+</html>
